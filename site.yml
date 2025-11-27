@@ -1,0 +1,10 @@
+---
+- name: Deploy Redis Cluster using Podman
+  hosts: redis_nodes
+  become: true
+  vars:
+    redis_container_image: "docker.io/library/redis:{{ redis_version }}"
+  roles:
+    - role: common
+    - role: podman
+    - role: redis

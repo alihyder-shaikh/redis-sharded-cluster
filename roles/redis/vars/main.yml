@@ -1,0 +1,5 @@
+---
+redis_data_dir: /home/ubuntu
+redis_port: 6379
+redis_cluster_port: 16379
+

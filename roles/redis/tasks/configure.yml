@@ -1,0 +1,15 @@
+---
+- name: Create Redis configuration directory
+  file:
+    path: "{{ redis_data_dir }}/conf"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy entrypoint script
+  template:
+    src: redis-entrypoint.sh.j2
+    dest: "{{ redis_data_dir }}/redis-entrypoint.sh"
+    mode: '0755'
+

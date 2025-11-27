@@ -1,0 +1,6 @@
+---
+- name: Pull Redis container image
+  containers.podman.podman_image:
+    name: "{{ redis_container_image }}"
+    state: present
+

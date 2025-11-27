@@ -1,0 +1,97 @@
+---
+- name: Start Redis containers
+  containers.podman.podman_container:
+    name: "redis-{{ inventory_hostname }}-{{ item }}"
+    image: "{{ redis_container_image }}"
+    state: started
+    restart_policy: always
+    network: "{{ podman_network_name }}"
+    publish: "{{ (item == 1) | ternary([redis_port ~ ':' ~ redis_port, redis_cluster_port ~ ':' ~ redis_cluster_port], omit) }}"
+    volume:
+      - "{{ redis_data_dir }}/conf:/usr/local/etc/redis"
+    command: >
+      redis-server /usr/local/etc/redis/redis-{{ item }}.conf
+  loop: "{{ range(1, (redis_cluster_nodes // (groups['redis_nodes'] | length)) + 1) | list }}"
+  tags: redis
+
+- name: Gather container IP addresses
+  shell: |
+    podman inspect redis-{{ inventory_hostname }}-{{ item }} --format json \
+    | jq -r ".[0].NetworkSettings.Networks[\"{{ podman_network_name }}\"].IPAddress"
+  register: container_ips
+  loop: "{{ range(1, (redis_cluster_nodes // (groups['redis_nodes'] | length)) + 1) | list }}"
+  changed_when: false
+  tags: redis
+
+- name: Debug container IPs (optional sanity check)
+  debug:
+    msg: "{{ container_ips.results | map(attribute='stdout') | list }}"
+  when: inventory_hostname == groups['redis_nodes'][0]
+  tags: redis
+
+- name: Generate redis.conf for each container with announce IP
+  template:
+    src: redis.conf.j2
+    dest: "{{ redis_data_dir }}/conf/redis-{{ item.item }}.conf"
+  vars:
+    redis_announce_ip: "{{ item.stdout }}"
+    redis_cluster_config_file: "nodes-{{ item.item }}.conf"
+  loop: "{{ container_ips.results }}"
+  tags: redis
+
+# Wait for first container to respond
+- name: Wait until Redis responds to PING
+  containers.podman.podman_container_exec:
+    name: "redis-{{ inventory_hostname }}-1"
+    command: redis-cli ping
+  register: redis_ready
+  retries: 20
+  delay: 1
+  until: "'PONG' in redis_ready.stdout"
+  when: inventory_hostname == groups['redis_nodes'][0]
+  tags: redis
+
+- name: Build cluster_nodes string
+  when: inventory_hostname == groups['redis_nodes'][0]
+  set_fact:
+    cluster_nodes: >-
+      {{ container_ips.results
+         | map(attribute='stdout')
+         | map('regex_replace', '\\s*$', '')
+         | map('regex_replace', '$', ':' ~ redis_port)
+         | join(' ')
+      }}
+  tags: redis
+
+- name: Show nodes that will be used to form the cluster
+  when: inventory_hostname == groups['redis_nodes'][0]
+  debug:
+    var: cluster_nodes
+  tags: redis
+
+- name: Form Redis cluster (run only once, inside container)
+  when: inventory_hostname == groups['redis_nodes'][0]
+  containers.podman.podman_container_exec:
+    name: "redis-{{ inventory_hostname }}-1"
+    command: >
+      redis-cli --cluster create {{ cluster_nodes }}
+      --cluster-replicas {{ redis_replicas_per_master }} --cluster-yes
+  register: cluster_exec
+  ignore_errors: true
+  tags: redis
+
+- name: Show cluster creation result
+  when: inventory_hostname == groups['redis_nodes'][0]
+  debug:
+    var: cluster_exec
+  tags: redis
+
+- name: Fail if cluster creation failed
+  when: inventory_hostname == groups['redis_nodes'][0] and (cluster_exec.rc is not defined or cluster_exec.rc != 0)
+  fail:
+    msg: |
+      Redis cluster creation failed!
+      Return code: {{ cluster_exec.rc | default('N/A') }}
+      Stdout: {{ cluster_exec.stdout | default('N/A') }}
+      Stderr: {{ cluster_exec.stderr | default('N/A') }}
+

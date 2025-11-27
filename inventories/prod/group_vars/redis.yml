@@ -1,0 +1,9 @@
+# Production environment variables
+redis_version: "7.2"
+redis_cluster_nodes: 6
+redis_replicas_per_master: 1
+podman_network_name: "redis_prod_net"
+
+# Automatically derive all redis cluster hosts from inventory
+redis_cluster_hosts: "{{ groups['redis_nodes'] | map('extract', hostvars, ['ansible_host']) | list }}"
+

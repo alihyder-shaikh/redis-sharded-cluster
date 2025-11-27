@@ -1,0 +1,8 @@
+#!/bin/bash
+set -e
+
+if [ ! -f /usr/local/etc/redis/nodes.conf ]; then
+  echo "Starting new Redis node..."
+fi
+
+exec redis-server /usr/local/etc/redis/redis.conf

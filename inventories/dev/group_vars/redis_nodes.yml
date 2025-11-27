@@ -1,0 +1,4 @@
+redis_version: "7.2"
+redis_cluster_nodes: 3
+redis_replicas_per_master: 0
+podman_network_name: "podman" 

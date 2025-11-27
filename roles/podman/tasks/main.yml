@@ -1,0 +1,15 @@
+---
+- name: Install Podman
+  apt:
+    name: podman
+    state: present
+    update_cache: yes
+  tags: podman
+
+- name: Enable Podman service
+  systemd:
+    name: podman
+    enabled: yes
+    state: started
+  tags: podman
+

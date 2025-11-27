@@ -1,0 +1,13 @@
+---
+- name: Update only Ubuntu base repositories
+  command: apt-get update -o Dir::Etc::sourcelist="sources.list" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+
+- name: Install required dependencies
+  apt:
+    name:
+      - python3-pip
+      - curl
+      - net-tools
+      - vim
+    state: present
+  tags: common
